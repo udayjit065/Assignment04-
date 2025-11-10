@@ -1,0 +1,21 @@
+#!/bin/bash
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Create service user
+    useradd --system --shell /usr/sbin/nologin --comment "Linux Security Agent" \
+            --home-dir /var/lib/linux-security-agent linux-agent 2>/dev/null || true
+
+    # Install systemd service
+    systemctl daemon-reload
+    systemctl enable linux-security-agent.service || true
+    
+    # Create config directory
+    mkdir -p /etc/linux-security-agent
+    
+    # Set permissions
+    chown -R linux-agent:linux-agent /var/lib/linux-security-agent /etc/linux-security-agent
+    chmod 750 /var/lib/linux-security-agent /etc/linux-security-agent
+fi
+
+#DEBHELPER#

@@ -1,0 +1,201 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS Infrastructure for Linux Security Agent - API Gateway, Lambda, DynamoDB'
+
+Parameters:
+  ApiKeyValue:
+    Type: String
+    Description: API Key value for authentication (or leave empty to generate)
+    NoEcho: true
+    Default: ''
+  
+  RetentionDays:
+    Type: Number
+    Description: Number of days to retain data in DynamoDB
+    Default: 90
+
+Resources:
+  # DynamoDB Table
+  SecurityReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: linux-security-reports
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: hostname
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: hostname
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        Enabled: true
+        AttributeName: ttl
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      Tags:
+        - Key: Project
+          Value: LinuxSecurityAgent
+
+  # Lambda Execution Role
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: linux-security-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt SecurityReportsTable.Arn
+
+  # Lambda Function
+  SecurityReceiverFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: linux-security-receiver
+      Runtime: python3.11
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          DYNAMODB_TABLE_NAME: !Ref SecurityReportsTable
+          LOG_GROUP_NAME: !Sub '/aws/lambda/${SecurityReceiverFunction}'
+      Code:
+        ZipFile: |
+          # Placeholder - replace with actual Lambda code
+          # See lambda-function.py for the actual implementation
+          def lambda_handler(event, context):
+              return {'statusCode': 200, 'body': '{}'}
+
+  # API Gateway REST API
+  SecurityApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: linux-security-api
+      Description: API Gateway for Linux Security Agent
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  # API Gateway Resource
+  ApiResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SecurityApi
+      ParentId: !GetAtt SecurityApi.RootResourceId
+      PathPart: reports
+
+  # API Gateway Method
+  ApiMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SecurityApi
+      ResourceId: !Ref ApiResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SecurityReceiverFunction.Arn}/invocations'
+      MethodResponses:
+        - StatusCode: 200
+        - StatusCode: 400
+        - StatusCode: 401
+        - StatusCode: 500
+
+  # Lambda Permission for API Gateway
+  LambdaApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SecurityReceiverFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SecurityApi}/*/*'
+
+  # API Key
+  ApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: linux-security-api-key
+      Description: API Key for Linux Security Agent
+      Enabled: true
+
+  # Usage Plan
+  ApiUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    Properties:
+      UsagePlanName: linux-security-usage-plan
+      Description: Usage plan for Linux Security Agent
+      ApiStages:
+        - ApiId: !Ref SecurityApi
+          Stage: !Ref ApiDeployment
+      Throttle:
+        BurstLimit: 100
+        RateLimit: 50
+      Quota:
+        Limit: 10000
+        Period: DAY
+
+  # Associate API Key with Usage Plan
+  ApiKeyUsagePlan:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref ApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref ApiUsagePlan
+
+  # API Gateway Deployment
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: ApiMethod
+    Properties:
+      RestApiId: !Ref SecurityApi
+      StageName: prod
+      Description: Production deployment
+
+Outputs:
+  ApiEndpoint:
+    Description: API Gateway endpoint URL
+    Value: !Sub 'https://${SecurityApi}.execute-api.${AWS::Region}.amazonaws.com/prod/reports'
+    Export:
+      Name: LinuxSecurityApiEndpoint
+
+  ApiKeyId:
+    Description: API Key ID (get the actual key value from AWS Console)
+    Value: !Ref ApiKey
+    Export:
+      Name: LinuxSecurityApiKeyId
+
+  DynamoDBTableName:
+    Description: DynamoDB table name
+    Value: !Ref SecurityReportsTable
+    Export:
+      Name: LinuxSecurityDynamoDBTable
+
+  LambdaFunctionName:
+    Description: Lambda function name
+    Value: !Ref SecurityReceiverFunction
+    Export:
+      Name: LinuxSecurityLambdaFunction
+

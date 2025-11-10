@@ -1,0 +1,23 @@
+I have a Go-based Linux Security Agent that collects system security data (system info, installed packages, CIS security checks) and sends it via HTTP POST to an API endpoint.
+
+Current setup:
+- Agent sends POST requests with JSON body
+- Uses X-API-Key header for authentication
+- Sends data every 5 minutes from multiple Linux servers
+- JSON structure: {timestamp, hostname, system{}, packages[], cis_checks[]}
+
+I need help setting up AWS infrastructure:
+1. API Gateway REST API with API Key authentication
+2. Lambda function to receive and process the data
+3. DynamoDB table to store the reports
+4. IAM roles and security policies
+5. CloudFormation/Terraform template OR step-by-step AWS Console instructions
+
+Requirements:
+- Handle concurrent requests from 100+ servers
+- Store data for historical querying by hostname and date
+- Cost-effective production solution
+- Proper error handling and CloudWatch logging
+
+Please provide complete setup instructions, Lambda code (Python preferred), DynamoDB schema, and testing commands.
+

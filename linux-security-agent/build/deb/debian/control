@@ -1,0 +1,11 @@
+Package: linux-security-agent
+Version: 1.0.0
+Architecture: amd64
+Maintainer: Security Team <security@example.com>
+Homepage: https://github.com/udayjit065/linux-security-agent
+Section: admin
+Priority: optional
+Depends: libc6
+Description: Linux Security Agent for CIS Benchmark compliance
+ Collects installed packages and performs CIS security configuration
+ checks, sending results to AWS for centralized monitoring and compliance.

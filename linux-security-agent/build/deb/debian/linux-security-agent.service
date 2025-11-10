@@ -1,0 +1,22 @@
+[Unit]
+Description=Linux Security Agent - CIS Benchmark Compliance Monitoring
+Documentation=https://github.com/udayjit065/linux-security-agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=linux-agent
+Group=linux-agent
+ExecStart=/usr/bin/linux-security-agent --endpoint ${API_ENDPOINT} --key ${API_KEY} --interval 300
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=linux-security-agent
+
+Environment="API_ENDPOINT="
+Environment="API_KEY="
+
+[Install]
+WantedBy=multi-user.target
